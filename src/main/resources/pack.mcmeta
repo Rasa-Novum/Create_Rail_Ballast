@@ -1,0 +1,6 @@
+{
+  "pack": {
+    "pack_format": ${packFormat},
+    "description": "Create: Rail Ballast resources"
+  }
+}

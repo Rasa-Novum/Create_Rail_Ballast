@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+[[mods]]
+modId="create_rail_ballast"
+version="${version}"
+displayName="Create: Rail Ballast"
+logoFile="logo.png"
+authors="Rasa Novum"
+description="Decorative ballast for Create tracks, placed manually or by Mechanical Rollers."
+
+[[dependencies.create_rail_ballast]]
+modId="minecraft"
+mandatory=true
+versionRange="[${mc}]"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.create_rail_ballast]]
+modId="create"
+mandatory=true
+versionRange="[6.0.8,7)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.create_rail_ballast]]
+modId="rosetta_attachments"
+mandatory=true
+versionRange="[${rosetta},)"
+ordering="AFTER"
+side="BOTH"

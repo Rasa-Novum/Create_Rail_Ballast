@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.rasanovum.createrailballast.mixin",
+  "refmap": "create_rail_ballast.refmap.json",
+  "compatibilityLevel": "${compatibilityLevel}",
+  "mixins": ["RollerMixin", "TrackPaverMixin", "ManualPaverMixin", "TrackBlockMixin", "TrackBlockEntityMixin", "TrackPlacementMixin", "PlacementInfoMixin", "BlockPropertiesMixin", "FakeTrackBlockMixin", "BlockBehaviourMixin", "BlockCollisionsMixin"],
+  "client": ["SpriteContentsMixin"],
+  "injectors": {"defaultRequire": 1}
+}

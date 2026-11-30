@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "create_rail_ballast",
+  "version": "${version}",
+  "name": "Create: Rail Ballast",
+  "icon": "logo.png",
+  "description": "Decorative ballast for Create tracks, placed manually or by Mechanical Rollers.",
+  "authors": ["Rasa Novum"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {"main": ["net.rasanovum.createrailballast.RailBallastEntrypoint"]},
+  "mixins": ["create_rail_ballast.mixins.json"],
+  "depends": {"minecraft": "${mc}", "fabricloader": ">=0.19.2", "create": ">=6.0.8 <7.0.0", "rosetta_attachments": ">=${rosetta}"}
+}
