@@ -3,6 +3,7 @@ package net.rasanovum.createrailballast.client;
 import net.minecraft.world.phys.Vec3;
 import net.rasanovum.createrailballast.BallastGeometry;
 import net.rasanovum.createrailballast.BallastTerrain;
+import net.rasanovum.createrailballast.TrackProfile;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -45,12 +46,35 @@ class BallastMeshTest {
     }
 
     @Test
+    void centerTexelDensityAndMergingAreGaugeIndependent() {
+        Vec3 lateral = new Vec3(1, 0, 0);
+        assertEquals(54, BallastTextureLayout.center().width());
+        for (var profile : List.of(TrackProfile.NARROW, TrackProfile.STANDARD, TrackProfile.WIDE)) {
+            double width = profile.centerHalfWidth();
+            List<BallastMesh.Quad> quads = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                var section = new BallastGeometry.Section(
+                    new BallastGeometry.Frame(new Vec3(.5, 64, i), lateral, width),
+                    new BallastGeometry.Frame(new Vec3(.5, 64, i + 1), lateral, width));
+                for (var quad : build(section, BallastMesh.straightUvs(section), FEATHERED)) {
+                    if (quad.shoulder()) continue;
+                    double texels = (quad.startRight().u() - quad.startLeft().u()) * BallastTextureLayout.WIDTH;
+                    assertEquals(width * 2 * BallastTextureLayout.PIXELS - .02, texels, 1e-4);
+                    quads.add(quad);
+                }
+            }
+            assertEquals(4, quads.size());
+            assertEquals(1, QuadMerger.merge(quads).size());
+        }
+    }
+
+    @Test
     void bothTrackDirectionsStayWithinThreeQuads() {
         Vec3 lateral = new Vec3(1, 0, 0);
         var start = new BallastGeometry.Frame(new Vec3(.5, 64, 0), lateral,
-            new Vec3(-2, 63, 0), new Vec3(2.4375, 64, 0));
+            new Vec3(-2, 63, 0), new Vec3(2.4375, 64, 0), BallastGeometry.CENTER_HALF_WIDTH);
         var end = new BallastGeometry.Frame(new Vec3(.5, 64.5, 1), lateral,
-            new Vec3(-2, 63.5, 1), new Vec3(2.4375, 64.5, 1));
+            new Vec3(-2, 63.5, 1), new Vec3(2.4375, 64.5, 1), BallastGeometry.CENTER_HALF_WIDTH);
         for (var section : List.of(new BallastGeometry.Section(start, end),
                                    new BallastGeometry.Section(end, start))) {
             var uvs = BallastMesh.straightUvs(section);

@@ -13,21 +13,66 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public final class RollerBackfill {
     private static final ThreadLocal<Pass> ACTIVE = new ThreadLocal<>();
 
     private RollerBackfill() {}
 
-    private record Pass(BallastPlacement placement, List<Runnable> sections) {}
+    private record Pass(BallastPlacement placement, List<Runnable> sections, SideRecess side) {}
+
+    static final class SideRecess {
+        private final Set<Couple<Integer>> recessed = new HashSet<>();
+        private final Set<Couple<Integer>> kept = new HashSet<>();
+        private Map<Couple<Integer>, Float> before;
+        private TrackProfile profile;
+
+        void begin(PaveTask task, TrackProfile profile) {
+            double offset = profileOffset(task);
+            if (offset <= 0.5 || offset >= 2.5) {
+                this.profile = null;
+                return;
+            }
+            this.profile = profile;
+            before = new HashMap<>(task.keys().size() * 2 + 1);
+            for (Couple<Integer> coords : task.keys()) before.put(coords, task.get(coords));
+        }
+
+        void end(PaveTask task) {
+            if (profile == null) return;
+            double side = profileOffset(task) - profile.coreHalfWidth();
+            Set<Couple<Integer>> target = profile.allowsBallast() && side > 0.5 && side < 1.5 ? recessed : kept;
+            for (Couple<Integer> coords : task.keys()) {
+                Float prev = before.get(coords);
+                if (prev == null || Float.compare(task.get(coords), prev) != 0) target.add(coords);
+            }
+            before = null;
+            profile = null;
+        }
+
+        void apply(PaveTask task) {
+            for (Couple<Integer> coords : recessed) {
+                if (!kept.contains(coords))
+                    task.put(coords.getFirst(), coords.getSecond(), task.get(coords) - 1.0f);
+            }
+            recessed.clear();
+            kept.clear();
+            before = null;
+            profile = null;
+        }
+    }
 
     public static void begin(MovementContext context, BlockState state) {
         ACTIVE.remove();
-        if (context.localPos.getY() != 0) return;
+        if (context.localPos.getY() != 0 || context.blockEntityData.getInt("ScrollValue") == 3) return;
         BallastPlacement placement = BallastPlacement.create(context.world, state,
             () -> extractFilterMaterial(context, state));
-        if (placement != null) ACTIVE.set(new Pass(placement, new ArrayList<>()));
+        if (placement != null) ACTIVE.set(new Pass(placement, new ArrayList<>(), new SideRecess()));
     }
 
     private static boolean extractFilterMaterial(MovementContext context, BlockState state) {
@@ -45,16 +90,13 @@ public final class RollerBackfill {
     }
 
     public static void recessSideProfile(PaveTask task) {
-        if (ACTIVE.get() == null || task == null) return;
-        double offset = profileOffset(task);
-        if (offset <= 0.5 || offset >= 1.5) return;
-        for (Couple<Integer> coords : List.copyOf(task.keys())) {
-            task.put(coords.getFirst(), coords.getSecond(), task.get(coords) - 1.0f);
-        }
+        Pass pass = ACTIVE.get();
+        if (pass != null && task != null) pass.side().apply(task);
     }
 
     public static boolean paveCurveCore(PaveTask task, BezierConnection curve, double from, double to) {
-        if (ACTIVE.get() == null || profileOffset(task) > 1e-6) return false;
+        if (ACTIVE.get() == null || profileOffset(task) > 1e-6
+            || !TrackProfile.of(curve.getMaterial()).allowsBallast()) return false;
         double length = curve.getLength();
         if (length < 1e-6 || to <= from) return true;
         double minT = Math.max(0, from / length);
@@ -66,7 +108,10 @@ public final class RollerBackfill {
 
     public static void visit(PaveTask task, TrackGraph graph, TrackEdge edge, double from, double to) {
         Pass pass = ACTIVE.get();
-        if (pass == null || profileOffset(task) > 1e-6) return;
+        if (pass == null) return;
+        TrackProfile profile = TrackProfile.of(edge.getTrackMaterial());
+        pass.side().begin(task, profile);
+        if (!profile.allowsBallast() || profileOffset(task) > 1e-6) return;
         double length = edge.getLength();
         if (edge.isInterDimensional() || length < 1e-6 || to <= from) return;
         double min = Math.max(0, from / length);
@@ -77,6 +122,19 @@ public final class RollerBackfill {
         } else {
             enqueueStraightSteps(pass, edge.getPosition(graph, min), edge.getPosition(graph, max));
         }
+    }
+
+    public static void finishVisit(PaveTask task) {
+        Pass pass = ACTIVE.get();
+        if (pass != null) pass.side().end(task);
+    }
+
+    public static boolean paveStraightCore(PaveTask task, BlockPos pos, Vec3 direction, int extent, TrackEdge edge) {
+        if (ACTIVE.get() == null || profileOffset(task) > 1e-6) return false;
+        TrackProfile profile = TrackProfile.of(edge.getTrackMaterial());
+        if (!profile.allowsBallast() || profile.coreHalfWidth() == 0) return false;
+        TrackCorePaver.sampleStraight(pos, direction, extent, profile).forEach(task::put);
+        return true;
     }
 
     private static void enqueueStraightSteps(Pass pass, Vec3 start, Vec3 end) {

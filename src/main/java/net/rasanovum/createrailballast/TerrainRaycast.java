@@ -1,15 +1,18 @@
 package net.rasanovum.createrailballast;
 
 import com.simibubi.create.AllBlocks;
-import com.simibubi.create.content.trains.track.TrackBlock;
+import com.simibubi.create.content.trains.track.ITrackBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.rasanovum.createrailballast.BallastTerrain.CollisionGrid;
+import net.rasanovum.rosetta.util.RegistryCompat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -193,13 +196,20 @@ final class TerrainRaycast {
         return Double.NaN;
     }
 
+    private static final class CasingCollision {
+        private static final Block BLOCK = BuiltInRegistries.BLOCK
+            .getOptional(RegistryCompat.getLocation("railways", "casing_collision")).orElse(null);
+    }
+
     static CollisionGrid grid(Level level) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         return (x, y, z) -> {
             pos.set(x, y, z);
             if (!level.hasChunkAt(pos)) return null;
             BlockState state = level.getBlockState(pos);
-            if (state.isAir() || state.getBlock() instanceof TrackBlock || AllBlocks.FAKE_TRACK.has(state))
+            if (state.isAir() || state.getBlock() instanceof ITrackBlock
+                || (CasingCollision.BLOCK != null && state.is(CasingCollision.BLOCK))
+                || AllBlocks.FAKE_TRACK.has(state))
                 return List.of();
             List<AABB> local = state.getCollisionShape(level, pos).toAabbs();
             if (local.isEmpty()) return List.of();

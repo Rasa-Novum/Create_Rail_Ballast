@@ -97,9 +97,9 @@ public final class BallastTerrain {
         Shoulder right = new ShoulderFitter(grid, start.vertex(2), end.vertex(2),
             start.lateral(), end.lateral(), start.center(), end.center()).fit();
         BallastGeometry.Frame fittedStart = new BallastGeometry.Frame(start.center(), start.lateral(),
-            left.startToe(start.vertex(0)), right.startToe(start.vertex(3)));
+            left.startToe(start.vertex(0)), right.startToe(start.vertex(3)), start.centerHalfWidth());
         BallastGeometry.Frame fittedEnd = new BallastGeometry.Frame(end.center(), end.lateral(),
-            left.endToe(end.vertex(0)), right.endToe(end.vertex(3)));
+            left.endToe(end.vertex(0)), right.endToe(end.vertex(3)), end.centerHalfWidth());
         return new FittedSection(new BallastGeometry.Section(fittedStart, fittedEnd), left, right);
     }
 

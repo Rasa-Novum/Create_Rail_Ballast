@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class BallastGeometry {
-    public static final double CENTER_HALF_WIDTH = 19.0 / 16;
+    public static final double CENTER_HALF_WIDTH = TrackProfile.STANDARD.centerHalfWidth();
     public static final double OUTER_HALF_WIDTH = 31.0 / 16;
     public static final double CENTER_HEIGHT = 1.5 / 16;
     public static final double EDGE_HEIGHT = 1.0 / 512;
@@ -32,17 +32,23 @@ public final class BallastGeometry {
         return Math.hypot(b.x - a.x, b.z - a.z);
     }
 
-    public record Frame(Vec3 center, Vec3 lateral, Vec3 leftToe, Vec3 rightToe) {
+    public record Frame(Vec3 center, Vec3 lateral, Vec3 leftToe, Vec3 rightToe, double centerHalfWidth) {
         public Frame(Vec3 center, Vec3 lateral) {
-            this(center, lateral, center.subtract(lateral.scale(OUTER_HALF_WIDTH)).add(0, EDGE_HEIGHT, 0),
-                center.add(lateral.scale(OUTER_HALF_WIDTH)).add(0, EDGE_HEIGHT, 0));
+            this(center, lateral, CENTER_HALF_WIDTH);
+        }
+
+        public Frame(Vec3 center, Vec3 lateral, double centerHalfWidth) {
+            this(center, lateral,
+                center.subtract(lateral.scale(centerHalfWidth + OUTER_HALF_WIDTH - CENTER_HALF_WIDTH)).add(0, EDGE_HEIGHT, 0),
+                center.add(lateral.scale(centerHalfWidth + OUTER_HALF_WIDTH - CENTER_HALF_WIDTH)).add(0, EDGE_HEIGHT, 0),
+                centerHalfWidth);
         }
 
         public Vec3 vertex(int column) {
             return switch (column) {
                 case 0 -> leftToe;
-                case 1 -> center.subtract(lateral.scale(CENTER_HALF_WIDTH)).add(0, CENTER_HEIGHT, 0);
-                case 2 -> center.add(lateral.scale(CENTER_HALF_WIDTH)).add(0, CENTER_HEIGHT, 0);
+                case 1 -> center.subtract(lateral.scale(centerHalfWidth)).add(0, CENTER_HEIGHT, 0);
+                case 2 -> center.add(lateral.scale(centerHalfWidth)).add(0, CENTER_HEIGHT, 0);
                 case 3 -> rightToe;
                 default -> throw new IllegalArgumentException("Invalid ballast column");
             };
@@ -56,6 +62,8 @@ public final class BallastGeometry {
     public static Section straight(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof TrackBlock track) || !state.hasProperty(TrackBlock.SHAPE)) return null;
+        TrackProfile profile = TrackProfile.of(track.getMaterial());
+        if (!profile.allowsBallast()) return null;
         TrackShape shape = state.getValue(TrackBlock.SHAPE);
         if (shape.isPortal() || shape.getAxes().size() != 1) return null;
         Vec3 axis = shape.getAxes().get(0);
@@ -71,10 +79,16 @@ public final class BallastGeometry {
                 else if (alignment > .999) end = connection.starts.getFirst();
             }
         }
-        return new Section(new Frame(start, lateral), new Frame(end, lateral));
+        return new Section(new Frame(start, lateral, profile.centerHalfWidth()),
+            new Frame(end, lateral, profile.centerHalfWidth()));
     }
 
     public static List<Section> curveSections(BezierConnection curve) {
+        return curveSections(curve, TrackProfile.of(curve.getMaterial()));
+    }
+
+    static List<Section> curveSections(BezierConnection curve, TrackProfile profile) {
+        if (!profile.allowsBallast()) return List.of();
         List<Section> sections = new ArrayList<>();
         Vec3 offset = Vec3.atLowerCornerOf(curve.bePositions.getFirst()).subtract(0, 3.0 / 16, 0);
         Frame previous = null;
@@ -82,7 +96,7 @@ public final class BallastGeometry {
             if (horizontal(segment.derivative).lengthSqr() < 1e-6) return List.of();
             Vec3 lateral = horizontalNormalize(segment.normal);
             if (previous != null && lateral.dot(previous.lateral()) < 0) lateral = lateral.scale(-1);
-            Frame current = new Frame(segment.position.add(offset), lateral);
+            Frame current = new Frame(segment.position.add(offset), lateral, profile.centerHalfWidth());
             if (previous != null) sections.add(new Section(previous, current));
             previous = current;
         }

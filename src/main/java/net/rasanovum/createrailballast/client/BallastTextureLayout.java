@@ -1,7 +1,7 @@
 package net.rasanovum.createrailballast.client;
 
 import net.minecraft.util.Mth;
-import net.rasanovum.createrailballast.BallastGeometry;
+import net.rasanovum.createrailballast.TrackProfile;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -10,7 +10,7 @@ final class BallastTextureLayout {
     static final int PIXELS = 16;
     static final int REPEAT_BLOCKS = 8;
     static final int HEIGHT = PIXELS * REPEAT_BLOCKS;
-    private static final int CENTER_WIDTH = (int) (BallastGeometry.CENTER_HALF_WIDTH * 2 * PIXELS);
+    private static final int CENTER_WIDTH = (int) (TrackProfile.WIDE.centerHalfWidth() * 2 * PIXELS);
     private static final int WIDTH_STEP = 4;
     private static final int MAX_SHOULDER_WIDTH = 40;
     private static final int SHOULDER_SIZES = MAX_SHOULDER_WIDTH / WIDTH_STEP;

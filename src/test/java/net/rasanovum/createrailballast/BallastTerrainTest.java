@@ -1,5 +1,6 @@
 package net.rasanovum.createrailballast;
 
+import com.simibubi.create.content.contraptions.actors.roller.PaveTask;
 import com.simibubi.create.content.trains.track.BezierConnection;
 import net.createmod.catnip.data.Couple;
 import net.minecraft.core.BlockPos;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,6 +44,77 @@ class BallastTerrainTest {
         public List<AABB> boxes(int x, int y, int z) {
             return blocks.getOrDefault(new Key(x, y, z), List.of());
         }
+    }
+
+    @Test
+    void terrainFitPreservesGaugeWidth() {
+        var grid = new WorldGrid().fill(-4, 4, 63, 63, -2, 2);
+        Vec3 lateral = new Vec3(1, 0, 0);
+        for (var profile : List.of(TrackProfile.WIDE, TrackProfile.NARROW)) {
+            double width = profile.centerHalfWidth();
+            var section = new BallastGeometry.Section(
+                new BallastGeometry.Frame(new Vec3(.5, 64, 0), lateral, width),
+                new BallastGeometry.Frame(new Vec3(.5, 64, 1), lateral, width));
+            var fitted = BallastTerrain.fitDetailed(grid, section).section();
+            assertEquals(width, fitted.start().centerHalfWidth());
+            assertEquals(width, fitted.end().centerHalfWidth());
+            assertEquals(section.start().vertex(1), fitted.start().vertex(1));
+            assertEquals(section.end().vertex(2), fitted.end().vertex(2));
+        }
+    }
+
+    @Test
+    void wideStraightCoreIncludesBothPerpendicularRows() {
+        BlockPos start = new BlockPos(0, 63, 0);
+        for (Vec3 direction : List.of(new Vec3(1, 0, 0), new Vec3(1, 1, 0), new Vec3(1, -1, 0))) {
+            var wide = TrackCorePaver.sampleStraight(start, direction, 4, TrackProfile.WIDE);
+            assertEquals(12, wide.size());
+            var standard = TrackCorePaver.sampleStraight(start, direction, 4, TrackProfile.STANDARD);
+            assertEquals(4, standard.size());
+            assertEquals(standard, TrackCorePaver.sampleStraight(start, direction, 4, TrackProfile.NARROW));
+            assertTrue(wide.containsAll(standard));
+        }
+        var diagonalWide = TrackCorePaver.sampleStraight(start, new Vec3(1, 0, 1), 4, TrackProfile.WIDE);
+        var diagonalStandard = TrackCorePaver.sampleStraight(start, new Vec3(1, 0, 1), 4, TrackProfile.STANDARD);
+        assertEquals(18, diagonalWide.size());
+        assertEquals(4, diagonalStandard.size());
+        assertTrue(diagonalWide.containsAll(diagonalStandard));
+        for (int i = 0; i < 3; i++) {
+            assertTrue(diagonalWide.contains(start.offset(i + 1, 0, i)));
+            assertTrue(diagonalWide.contains(start.offset(i, 0, i + 1)));
+        }
+        assertEquals(Set.of(start, start.offset(0, 0, 1), start.offset(0, 0, -1)),
+            TrackCorePaver.sampleStraight(start, new Vec3(1, 0, 0), 1, TrackProfile.WIDE));
+        assertEquals(Set.of(start, start.offset(1, 0, -1), start.offset(-1, 0, 1)),
+            TrackCorePaver.sampleStraight(start, new Vec3(1, 0, 1), 1, TrackProfile.WIDE));
+    }
+
+    @Test
+    void rollerSideRecessionAppliesPerEdgeGaugeAndProtectsExcludedAndWideRails() {
+        var side = new RollerBackfill.SideRecess();
+        PaveTask offsetOne = new PaveTask(1.0, 1.0);
+        recordEdge(side, offsetOne, TrackProfile.STANDARD, 0, 0);
+        recordEdge(side, offsetOne, TrackProfile.WIDE, 2, 0);
+        recordEdge(side, offsetOne, TrackProfile.EXCLUDED, 4, 0);
+        side.apply(offsetOne);
+        assertEquals(63f, offsetOne.get(Couple.create(0, 0)));
+        assertEquals(64f, offsetOne.get(Couple.create(2, 0)));
+        assertEquals(64f, offsetOne.get(Couple.create(4, 0)));
+
+        PaveTask offsetTwo = new PaveTask(2.0, 2.0);
+        recordEdge(side, offsetTwo, TrackProfile.STANDARD, 0, 0);
+        recordEdge(side, offsetTwo, TrackProfile.WIDE, 2, 0);
+        recordEdge(side, offsetTwo, TrackProfile.EXCLUDED, 4, 0);
+        side.apply(offsetTwo);
+        assertEquals(64f, offsetTwo.get(Couple.create(0, 0)));
+        assertEquals(63f, offsetTwo.get(Couple.create(2, 0)));
+        assertEquals(64f, offsetTwo.get(Couple.create(4, 0)));
+    }
+
+    private static void recordEdge(RollerBackfill.SideRecess side, PaveTask task, TrackProfile profile, int x, int z) {
+        side.begin(task, profile);
+        task.put(x, z, 64f);
+        side.end(task);
     }
 
     @Test
@@ -295,6 +368,11 @@ class BallastTerrainTest {
             Couple.create(up, up), true, false, null);
         Map<Long, Integer> columns = TrackCorePaver.sampleCurveColumns(curve, 0, 1);
         assertFalse(columns.isEmpty());
+        var wide = TrackCorePaver.sampleCurveColumns(curve, 0, 1, TrackProfile.WIDE);
+        assertTrue(wide.keySet().containsAll(columns.keySet()));
+        assertTrue(wide.size() > columns.size() * 2);
+        assertEquals(columns, TrackCorePaver.sampleCurveColumns(curve, 0, 1, TrackProfile.NARROW));
+        assertTrue(TrackCorePaver.sampleCurveColumns(curve, 0, 1, TrackProfile.EXCLUDED).isEmpty());
 
         var sections = BallastGeometry.curveSections(curve);
         for (var entry : columns.entrySet()) {

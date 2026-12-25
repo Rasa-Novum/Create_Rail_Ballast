@@ -83,7 +83,8 @@ final class BallastMesh {
         float startV = BallastTextureLayout.gridV(uvs.start.get(1));
         float endV = BallastTextureLayout.gridV(uvs.end.get(1));
         add(mesh, new Vertex(a.vertex(1), band.near(), startV), new Vertex(b.vertex(1), band.near(), endV),
-            new Vertex(b.vertex(2), band.far(), endV), new Vertex(a.vertex(2), band.far(), startV),
+            new Vertex(b.vertex(2), band.atDistance(b.centerHalfWidth() * 2), endV),
+            new Vertex(a.vertex(2), band.atDistance(a.centerHalfWidth() * 2), startV),
             UP, false, false, true, true);
     }
 

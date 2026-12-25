@@ -9,6 +9,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.rasanovum.createrailballast.BallastStorage;
 import net.rasanovum.createrailballast.TrackCollision;
+import net.rasanovum.createrailballast.TrackProfile;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,19 +29,21 @@ public class TrackBlockEntityMixin {
     @Unique
     private final Deque<Map<Pair<Integer, Integer>, Double>> railBallast$gradeSamples = new ArrayDeque<>();
 
-    @Inject(method = "removeInboundConnections", at = @At("HEAD"))
-    private void railBallast$beginUnlink(boolean dropAndDiscard, CallbackInfo ci) {
-        if (dropAndDiscard) return;
+    @Redirect(method = "removeInboundConnections", at = @At(value = "INVOKE",
+        target = "Lcom/simibubi/create/content/trains/track/TrackBlockEntity;removeConnection"))
+    private void railBallast$unlink(TrackBlockEntity track, BlockPos target, boolean dropAndDiscard) {
+        if (dropAndDiscard) {
+            track.removeConnection(target);
+            return;
+        }
         Integer depth = railBallast$temporaryUnlinks.get();
         railBallast$temporaryUnlinks.set(depth == null ? 1 : depth + 1);
-    }
-
-    @Inject(method = "removeInboundConnections", at = @At("RETURN"))
-    private void railBallast$endUnlink(boolean dropAndDiscard, CallbackInfo ci) {
-        if (dropAndDiscard) return;
-        Integer depth = railBallast$temporaryUnlinks.get();
-        if (depth == null || depth <= 1) railBallast$temporaryUnlinks.remove();
-        else railBallast$temporaryUnlinks.set(depth - 1);
+        try {
+            track.removeConnection(target);
+        } finally {
+            if (depth == null) railBallast$temporaryUnlinks.remove();
+            else railBallast$temporaryUnlinks.set(depth);
+        }
     }
 
     @Redirect(method = "manageFakeTracksAlong", at = @At(value = "INVOKE",
@@ -53,16 +56,23 @@ public class TrackBlockEntityMixin {
 
     @Inject(method = "manageFakeTracksAlong", at = @At("RETURN"))
     private void railBallast$trackGrade(BezierConnection curve, boolean remove, CallbackInfo ci) {
+        if (railBallast$gradeSamples.isEmpty()) return;
         Map<Pair<Integer, Integer>, Double> samples = railBallast$gradeSamples.pop();
         TrackBlockEntity track = (TrackBlockEntity) (Object) this;
         Level level = track.getLevel();
         if (remove || level == null || level.isClientSide) return;
+        TrackProfile profile = TrackProfile.of(curve.getMaterial());
+        if (!profile.allowsBallast())
+            BallastStorage.removeCurve(level, curve.bePositions.getFirst(), curve.bePositions.getSecond());
+        boolean collidable = profile.allowsCollision();
         BlockPos origin = curve.bePositions.getFirst();
         samples.forEach((coords, y) -> {
             int floor = Mth.floor(y);
             BlockPos pos = new BlockPos(coords.getFirst(), floor, coords.getSecond()).offset(origin).above();
-            if (level.getBlockEntity(pos) instanceof FakeTrackBlockEntity fake)
-                TrackCollision.update(fake, y - floor - 1 + 1.0 / 16);
+            if (level.getBlockEntity(pos) instanceof FakeTrackBlockEntity fake) {
+                if (collidable) TrackCollision.update(fake, y - floor - 1 + 1.0 / 16);
+                else TrackCollision.clear(fake);
+            }
         });
     }
 
@@ -72,8 +82,6 @@ public class TrackBlockEntityMixin {
         TrackBlockEntity track = (TrackBlockEntity) (Object) this;
         Level level = track.getLevel();
         if (level == null) return;
-        BlockPos owner = track.getBlockPos();
-        BallastStorage.removeCurve(level, owner, target);
-        BallastStorage.removeCurve(level, target, owner);
+        BallastStorage.removeCurve(level, track.getBlockPos(), target);
     }
 }

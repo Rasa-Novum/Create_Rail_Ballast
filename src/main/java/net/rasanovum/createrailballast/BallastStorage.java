@@ -48,8 +48,9 @@ public final class BallastStorage {
         remove(level, owner, BallastEntry::straight);
     }
 
-    public static void removeCurve(Level level, BlockPos owner, BlockPos target) {
-        remove(level, owner, entry -> !entry.straight() && entry.target().equals(target));
+    public static void removeCurve(Level level, BlockPos first, BlockPos second) {
+        remove(level, first, entry -> !entry.straight() && entry.target().equals(second));
+        remove(level, second, entry -> !entry.straight() && entry.target().equals(first));
     }
 
     private static void remove(Level level, BlockPos owner, Predicate<BallastEntry> matchSection) {

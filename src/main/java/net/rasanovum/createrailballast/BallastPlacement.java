@@ -45,6 +45,7 @@ final class BallastPlacement {
     }
 
     void placeCurve(BezierConnection curve, double minT, double maxT) {
+        if (!TrackProfile.of(curve.getMaterial()).allowsBallast()) return;
         if (!curve.isPrimary()) {
             curve = curve.secondary();
             double reversedMin = 1 - maxT;
